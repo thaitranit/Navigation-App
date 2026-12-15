@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VQA Task 1 JSON Validator</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" defer></script>
+  <script src="validator.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>VQA Task 1 — Công cụ kiểm tra JSON &amp; Xuất báo cáo Excel</h1>
+      <p class="subtitle">
+        Kiểm tra tự động 19 nhóm lỗi (<code>검수결과_QC</code> + 18 quy tắc chuẩn của ver14) và xuất báo cáo <code>.xlsx</code> đầy đủ định dạng.
+      </p>
+      <span class="privacy-note">Xử lý 100% trực tiếp trên trình duyệt — dữ liệu JSON không tải lên máy chủ</span>
+    </header>
+
+    <section>
+      <div id="dropZone" class="drop-zone">
+        <p class="drop-title">Kéo thả file JSON vào đây hoặc bấm để chọn file</p>
+        <p class="drop-hint">Hỗ trợ file JSON lớn (hàng chục MB), dạng mảng hoặc object đơn</p>
+        <input id="fileInput" type="file" accept=".json,application/json" hidden />
+      </div>
+      <div id="fileInfo" class="file-info hidden"></div>
+      <div id="errorBanner" class="error-banner hidden"></div>
+      <div id="loadingBox" class="loading-box hidden">
+        <div class="spinner"></div>
+        <span id="loadingText">Đang kiểm tra file...</span>
+      </div>
+    </section>
+
+    <section id="resultsSection" class="results-section hidden">
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <div class="metric-label">Tổng số bản ghi</div>
+          <div id="metricTotal" class="metric-value">0</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Bản ghi hợp lệ</div>
+          <div id="metricValid" class="metric-value ok">0</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Bản ghi có lỗi</div>
+          <div id="metricInvalid" class="metric-value err">0</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Tổng dòng lỗi (19 sheet)</div>
+          <div id="metricErrors" class="metric-value">0</div>
+        </div>
+      </div>
+
+      <button id="downloadBtn" type="button" class="primary-btn">
+        Tải báo cáo Excel (.xlsx)
+      </button>
+
+      <div class="tabs">
+        <button type="button" class="tab-btn active" data-tab="summary">Tổng hợp lỗi theo nhóm</button>
+        <button type="button" class="tab-btn" data-tab="details">Xem chi tiết từng sheet</button>
+      </div>
+
+      <div id="tabSummary" class="card">
+        <div class="toolbar">
+          <label class="checkbox-label">
+            <input id="onlyErrorsToggle" type="checkbox" />
+            Chỉ hiển thị các nhóm có lỗi (&gt; 0)
+          </label>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Nhóm lỗi (Sheet)</th>
+                <th>Số lượng lỗi</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="summaryTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tabDetails" class="card hidden">
+        <div class="toolbar">
+          <div class="control-group">
+            <select id="sheetSelect" aria-label="Chọn sheet lỗi"></select>
+            <input
+              id="searchInput"
+              type="text"
+              placeholder="Lọc nhanh theo Scene / Frame / nội dung lỗi..."
+            />
+          </div>
+        </div>
+        <div id="detailMeta" class="detail-meta"></div>
+        <div id="detailEmpty" class="detail-empty hidden"></div>
+        <div id="detailTableWrap" class="table-wrap">
+          <table>
+            <thead id="detailTableHead"></thead>
+            <tbody id="detailTableBody"></tbody>
+          </table>
+        </div>
+        <div id="paginationBar" class="pagination hidden">
+          <button id="prevPageBtn" type="button" class="page-btn">← Trang trước</button>
+          <span id="pageInfo"></span>
+          <button id="nextPageBtn" type="button" class="page-btn">Trang sau →</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>
