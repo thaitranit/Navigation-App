@@ -129,7 +129,101 @@
     return hasHangul && !hasVietnameseChars && !hasLatinChars;
   }
 
-  function validateVqaContent(content) {
+  function parseSceneTaskTxt(text) {
+    const map = new Map();
+    const taskSet = new Set();
+    if (typeof text !== "string" || !text.trim()) {
+      return { map, uniqueEntries: 0, uniqueTasks: 0 };
+    }
+
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line || /^=+$/.test(line) || /^-+$/.test(line)) {
+        continue;
+      }
+
+      let key = "";
+      let task = "";
+
+      if (line.includes("\t")) {
+        const parts = line.split("\t");
+        if (parts.length >= 3) {
+          // Định dạng 3 cột: scene \t frame \t task
+          const scene = parts[0].trim();
+          const frame = parts[1].trim();
+          task = parts[2].trim();
+          if (scene && frame && task) {
+            if (/^scene(\s*name)?$/i.test(scene) && /^frame$/i.test(frame)) continue;
+            key = `${scene}_${frame}`;
+          }
+        } else if (parts.length === 2) {
+          // Định dạng 2 cột: scene \t task (hoặc scene_frame \t task)
+          const scene = parts[0].trim();
+          task = parts[1].trim();
+          if (scene && task) {
+            if (/^scene(\s*name)?$/i.test(scene) && /^(task|pack)/i.test(task)) continue;
+            key = scene;
+          }
+        }
+      } else if (line.includes(" - ")) {
+        const idx = line.indexOf(" - ");
+        key = line.slice(0, idx).trim();
+        task = line.slice(idx + 3).trim();
+      } else if (line.includes(",")) {
+        const parts = line.split(",").map((s) => s.trim());
+        if (parts.length >= 3 && parts[0] && parts[1] && parts[2]) {
+          if (/^scene(\s*name)?$/i.test(parts[0]) && /^frame$/i.test(parts[1])) continue;
+          key = `${parts[0]}_${parts[1]}`;
+          task = parts[2];
+        } else if (parts.length === 2) {
+          key = parts[0];
+          task = parts[1];
+        }
+      } else {
+        const parts = line.split(/\s+/);
+        if (parts.length >= 3) {
+          key = `${parts[0].trim()}_${parts[1].trim()}`;
+          task = parts.slice(2).join(" ").trim();
+        } else if (parts.length === 2) {
+          key = parts[0].trim();
+          task = parts[1].trim();
+        }
+      }
+
+      if (!key || !task) continue;
+
+      const existing = map.get(key);
+      if (existing === undefined) {
+        map.set(key, task);
+      } else if (existing !== task && !existing.split(", ").includes(task)) {
+        map.set(key, `${existing}, ${task}`);
+      }
+      taskSet.add(task);
+    }
+
+    return {
+      map,
+      uniqueEntries: map.size,
+      uniqueTasks: taskSet.size,
+    };
+  }
+
+  function resolveTaskName(sceneTaskMap, sceneName, frameVal) {
+    if (!sceneTaskMap || typeof sceneTaskMap.get !== "function" || sceneTaskMap.size === 0) {
+      return "";
+    }
+    const fullId = `${sceneName}_${pyStr(frameVal)}`;
+    if (sceneTaskMap.has(fullId)) {
+      return sceneTaskMap.get(fullId);
+    }
+    if (sceneTaskMap.has(sceneName)) {
+      return sceneTaskMap.get(sceneName);
+    }
+    return "";
+  }
+
+  function validateVqaContent(content, sceneTaskMap) {
     let records;
     if (Array.isArray(content)) {
       records = content;
@@ -165,6 +259,19 @@
     const completedLaneErrorRecords = [];
     const validConflictErrorRecords = [];
 
+    const hasTaskMap = Boolean(sceneTaskMap && typeof sceneTaskMap.get === "function" && sceneTaskMap.size > 0);
+    const taskErrorStats = new Map(); // taskName -> { errorRecords: number, errorRows: number }
+
+    const MISSING_TASK_LABEL = "(Không có Task)";
+
+    function addTaskErrorRow(taskName) {
+      const key = taskName || MISSING_TASK_LABEL;
+      if (!taskErrorStats.has(key)) {
+        taskErrorStats.set(key, { errorRecords: 0, errorRows: 0 });
+      }
+      taskErrorStats.get(key).errorRows += 1;
+    }
+
     for (let idx = 0; idx < records.length; idx++) {
       const record = records[idx] && typeof records[idx] === "object" ? records[idx] : {};
       let recordHasError = false;
@@ -173,6 +280,7 @@
       const frameVal = hasOwn(record, "frame") ? record.frame : "unknown";
       const sceneName = `${pyStr(rawScene)}`;
       const sceneFullId = `${sceneName}_${pyStr(frameVal)}`;
+      const taskName = resolveTaskName(sceneTaskMap, sceneName, frameVal);
 
       // 1. Kiểm tra trường rỗng
       const emptyKeys = checkEmptyFieldsCustom(record);
@@ -684,14 +792,47 @@
 
       if (!recordHasError) {
         validCount += 1;
+      } else if (hasTaskMap) {
+        const key = taskName || MISSING_TASK_LABEL;
+        if (!taskErrorStats.has(key)) {
+          taskErrorStats.set(key, { errorRecords: 0, errorRows: 0 });
+        }
+        taskErrorStats.get(key).errorRecords += 1;
       }
     }
 
-    const sheetsData = [
+    // Nếu có danh sách Task, gắn cột Task vào đầu mỗi dòng lỗi và thống kê theo Task
+    function attachTaskColumn(headers, rows, isQcSheet) {
+      if (!hasTaskMap) {
+        return { headers, rows, metaCols: isQcSheet ? 1 : 2 };
+      }
+      const nextHeaders = ["Task", ...headers];
+      const nextRows = rows.map((row) => {
+        let tName = "";
+        if (isQcSheet) {
+          const fullId = pyStr(row[0]);
+          if (sceneTaskMap.has(fullId)) {
+            tName = sceneTaskMap.get(fullId);
+          } else {
+            const lastUnderscore = fullId.lastIndexOf("_");
+            const scenePart = lastUnderscore > 0 ? fullId.slice(0, lastUnderscore) : fullId;
+            tName = sceneTaskMap.get(scenePart) || "";
+          }
+        } else {
+          tName = resolveTaskName(sceneTaskMap, pyStr(row[0]), row[1]);
+        }
+        addTaskErrorRow(tName);
+        return [tName || MISSING_TASK_LABEL, ...row];
+      });
+      return { headers: nextHeaders, rows: nextRows, metaCols: isQcSheet ? 2 : 3 };
+    }
+
+    const rawSheets = [
       {
         name: "검수결과_QC",
         headers: ["Scene명", "오류 유형", "오류 내용"],
         rows: qcErrorRecords,
+        isQc: true,
       },
       {
         name: "Missing Fields",
@@ -785,10 +926,30 @@
       },
     ];
 
+    const sheetsData = rawSheets.map((s) => {
+      const mapped = attachTaskColumn(s.headers, s.rows, Boolean(s.isQc));
+      return {
+        name: s.name,
+        headers: mapped.headers,
+        rows: mapped.rows,
+        metaCols: mapped.metaCols,
+      };
+    });
+
+    const taskSummary = Array.from(taskErrorStats.entries())
+      .map(([task, stat]) => ({
+        task,
+        errorRecords: stat.errorRecords,
+        errorRows: stat.errorRows,
+      }))
+      .sort((a, b) => b.errorRows - a.errorRows || a.task.localeCompare(b.task));
+
     return {
       totalItems,
       validCount,
       invalidCount: totalItems - validCount,
+      hasTaskMap,
+      taskSummary,
       sheetsData,
     };
   }
@@ -798,6 +959,8 @@
     checkEmptyFieldsCustom,
     isNumericStr,
     isKoreanText,
+    parseSceneTaskTxt,
+    resolveTaskName,
     validateVqaContent,
   };
 })(typeof window !== "undefined" ? window : globalThis);

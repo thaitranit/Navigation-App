@@ -14,10 +14,18 @@
     <header>
       <h1>VQA Task 1 — Công cụ kiểm tra JSON &amp; Xuất báo cáo Excel</h1>
       <p class="subtitle">
-        Kiểm tra tự động 19 nhóm lỗi (<code>검수결과_QC</code> + 18 quy tắc chuẩn của ver14) và xuất báo cáo <code>.xlsx</code> đầy đủ định dạng.
+        Kiểm tra tự động 19 nhóm lỗi (<code>검수결과_QC</code> + 18 quy tắc chuẩn của ver14), tự động ánh xạ <strong>Scene → Task</strong> và xuất báo cáo <code>.xlsx</code> đầy đủ định dạng.
       </p>
       <span class="privacy-note">Xử lý 100% trực tiếp trên trình duyệt — dữ liệu JSON không tải lên máy chủ</span>
     </header>
+
+    <section class="task-map-bar">
+      <div id="taskMapStatus" class="task-map-status">Đang nạp danh sách Scene → Task mặc định...</div>
+      <div class="task-map-actions">
+        <button id="uploadTxtBtn" type="button" class="secondary-btn">Chọn file .txt khác (tùy chọn)</button>
+        <input id="txtFileInput" type="file" accept=".txt,.tsv,.csv" hidden />
+      </div>
+    </section>
 
     <section>
       <div id="dropZone" class="drop-zone">
@@ -59,6 +67,7 @@
 
       <div class="tabs">
         <button type="button" class="tab-btn active" data-tab="summary">Tổng hợp lỗi theo nhóm</button>
+        <button type="button" class="tab-btn" data-tab="tasks">Tổng hợp lỗi theo Task</button>
         <button type="button" class="tab-btn" data-tab="details">Xem chi tiết từng sheet</button>
       </div>
 
@@ -84,10 +93,36 @@
         </div>
       </div>
 
+      <div id="tabTasks" class="card hidden">
+        <div class="toolbar">
+          <input
+            id="taskSearchInput"
+            type="text"
+            class="task-search-input"
+            placeholder="Tìm nhanh theo tên Task..."
+          />
+        </div>
+        <div id="taskSummaryEmpty" class="detail-empty hidden"></div>
+        <div id="taskSummaryWrap" class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tên Task</th>
+                <th>Số bản ghi lỗi</th>
+                <th>Tổng dòng lỗi (19 sheet)</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="taskSummaryTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
       <div id="tabDetails" class="card hidden">
         <div class="toolbar">
           <div class="control-group">
             <select id="sheetSelect" aria-label="Chọn sheet lỗi"></select>
+            <select id="taskFilterSelect" aria-label="Lọc theo Task"></select>
             <input
               id="searchInput"
               type="text"

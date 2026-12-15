@@ -2,13 +2,21 @@
   "use strict";
 
   const PAGE_SIZE = 200;
+  const DEFAULT_TASK_MAP_URL = "scene_task_map.txt";
 
+  let sceneTaskMap = new Map();
+  let lastParsedJson = null;
   let currentResult = null;
   let currentBaseName = "";
   let currentSheetIndex = 0;
+  let currentTaskFilter = "";
   let currentPage = 1;
 
   // DOM elements
+  const taskMapStatus = document.getElementById("taskMapStatus");
+  const uploadTxtBtn = document.getElementById("uploadTxtBtn");
+  const txtFileInput = document.getElementById("txtFileInput");
+
   const dropZone = document.getElementById("dropZone");
   const fileInput = document.getElementById("fileInput");
   const fileInfo = document.getElementById("fileInfo");
@@ -25,12 +33,19 @@
   const downloadBtn = document.getElementById("downloadBtn");
   const tabBtns = document.querySelectorAll(".tab-btn");
   const tabSummary = document.getElementById("tabSummary");
+  const tabTasks = document.getElementById("tabTasks");
   const tabDetails = document.getElementById("tabDetails");
 
   const onlyErrorsToggle = document.getElementById("onlyErrorsToggle");
   const summaryTableBody = document.getElementById("summaryTableBody");
 
+  const taskSearchInput = document.getElementById("taskSearchInput");
+  const taskSummaryEmpty = document.getElementById("taskSummaryEmpty");
+  const taskSummaryWrap = document.getElementById("taskSummaryWrap");
+  const taskSummaryTableBody = document.getElementById("taskSummaryTableBody");
+
   const sheetSelect = document.getElementById("sheetSelect");
+  const taskFilterSelect = document.getElementById("taskFilterSelect");
   const searchInput = document.getElementById("searchInput");
   const detailMeta = document.getElementById("detailMeta");
   const detailEmpty = document.getElementById("detailEmpty");
@@ -78,7 +93,50 @@
       btn.classList.toggle("active", btn.dataset.tab === tabName);
     });
     tabSummary.classList.toggle("hidden", tabName !== "summary");
+    tabTasks.classList.toggle("hidden", tabName !== "tasks");
     tabDetails.classList.toggle("hidden", tabName !== "details");
+  }
+
+  function applySceneTaskText(rawText, sourceLabel) {
+    const parsed = window.VQAValidator.parseSceneTaskTxt(rawText);
+    sceneTaskMap = parsed.map;
+    if (parsed.uniqueEntries > 0) {
+      taskMapStatus.innerHTML = `Đã nạp danh sách Task từ <strong>${escapeHtml(sourceLabel)}</strong>: <strong>${formatNumber(parsed.uniqueEntries)}</strong> scene/frame (<strong>${formatNumber(parsed.uniqueTasks)}</strong> task).`;
+    } else {
+      taskMapStatus.textContent = `File ${sourceLabel} không có dòng ánh xạ Scene/Frame → Task hợp lệ.`;
+    }
+
+    // Nếu người dùng đã upload JSON trước đó, tự động chạy lại để cập nhật cột Task
+    if (lastParsedJson !== null) {
+      currentResult = window.VQAValidator.validateVqaContent(lastParsedJson, sceneTaskMap);
+      renderResults(false);
+    }
+  }
+
+  async function loadDefaultTaskMap() {
+    try {
+      const resp = await fetch(DEFAULT_TASK_MAP_URL, { cache: "no-cache" });
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}`);
+      }
+      const text = await resp.text();
+      applySceneTaskText(text, DEFAULT_TASK_MAP_URL);
+    } catch (_err) {
+      sceneTaskMap = new Map();
+      taskMapStatus.textContent =
+        "Chưa nạp được scene_task_map.txt mặc định (bạn có thể bấm nút bên phải để chọn file .txt thủ công).";
+    }
+  }
+
+  function handleTxtFile(file) {
+    if (!file) return;
+    clearError();
+    const reader = new FileReader();
+    reader.onerror = () => showError("Không thể đọc file .txt danh sách Task.");
+    reader.onload = (e) => {
+      applySceneTaskText(e.target.result, file.name);
+    };
+    reader.readAsText(file, "utf-8");
   }
 
   function handleFile(file) {
@@ -104,13 +162,12 @@
       showError("Không thể đọc file từ thiết bị.");
     };
     reader.onload = (e) => {
-      // Cho trình duyệt kịp vẽ trạng thái loading trước khi parse JSON lớn
       setTimeout(() => {
         try {
           const content = JSON.parse(e.target.result);
-          const result = window.VQAValidator.validateVqaContent(content);
-          currentResult = result;
-          renderResults();
+          lastParsedJson = content;
+          currentResult = window.VQAValidator.validateVqaContent(content, sceneTaskMap);
+          renderResults(true);
           setLoading(false);
           resultsSection.classList.remove("hidden");
         } catch (err) {
@@ -122,7 +179,30 @@
     reader.readAsText(file, "utf-8");
   }
 
-  function renderResults() {
+  function populateTaskFilterOptions() {
+    taskFilterSelect.innerHTML = "";
+    const allOpt = document.createElement("option");
+    allOpt.value = "";
+    allOpt.textContent = "Tất cả Task";
+    taskFilterSelect.appendChild(allOpt);
+
+    if (!currentResult || !currentResult.hasTaskMap) {
+      taskFilterSelect.classList.add("hidden");
+      currentTaskFilter = "";
+      return;
+    }
+
+    taskFilterSelect.classList.remove("hidden");
+    for (const item of currentResult.taskSummary) {
+      const opt = document.createElement("option");
+      opt.value = item.task;
+      opt.textContent = `${item.task} (${formatNumber(item.errorRows)} dòng lỗi)`;
+      taskFilterSelect.appendChild(opt);
+    }
+    taskFilterSelect.value = currentTaskFilter;
+  }
+
+  function renderResults(resetView) {
     if (!currentResult) return;
 
     const { totalItems, validCount, invalidCount, sheetsData } = currentResult;
@@ -135,7 +215,6 @@
 
     downloadBtn.textContent = `Tải báo cáo Excel (vqa_error_report_${currentBaseName}.xlsx)`;
 
-    // Populate sheet dropdown
     sheetSelect.innerHTML = "";
     let firstErrorIdx = 0;
     let foundErrorSheet = false;
@@ -150,14 +229,23 @@
       }
     });
 
-    currentSheetIndex = firstErrorIdx;
+    if (resetView) {
+      currentSheetIndex = firstErrorIdx;
+      currentTaskFilter = "";
+      searchInput.value = "";
+      taskSearchInput.value = "";
+      currentPage = 1;
+    }
+
     sheetSelect.value = String(currentSheetIndex);
-    searchInput.value = "";
-    currentPage = 1;
+    populateTaskFilterOptions();
 
     renderSummaryTable();
+    renderTaskSummaryTable();
     renderDetailTable();
-    switchTab("summary");
+    if (resetView) {
+      switchTab("summary");
+    }
   }
 
   function renderSummaryTable() {
@@ -191,12 +279,63 @@
     }
   }
 
-  function getFilteredRows(sheet) {
-    const query = searchInput.value.trim().toLowerCase();
-    if (!query) return sheet.rows;
-    return sheet.rows.filter((row) =>
-      row.some((cell) => String(cell ?? "").toLowerCase().includes(query))
+  function renderTaskSummaryTable() {
+    if (!currentResult) return;
+
+    if (!currentResult.hasTaskMap) {
+      taskSummaryEmpty.textContent =
+        "Chưa có danh sách Scene → Task. Hãy nạp file scene_task_map.txt để thống kê lỗi theo Task.";
+      taskSummaryEmpty.classList.remove("hidden");
+      taskSummaryWrap.classList.add("hidden");
+      return;
+    }
+
+    const query = taskSearchInput.value.trim().toLowerCase();
+    const list = currentResult.taskSummary.filter((item) =>
+      !query || item.task.toLowerCase().includes(query)
     );
+
+    if (currentResult.taskSummary.length === 0) {
+      taskSummaryEmpty.textContent = "Không phát hiện bản ghi lỗi nào trong file JSON.";
+      taskSummaryEmpty.classList.remove("hidden");
+      taskSummaryWrap.classList.add("hidden");
+      return;
+    }
+
+    taskSummaryEmpty.classList.add("hidden");
+    taskSummaryWrap.classList.remove("hidden");
+
+    if (list.length === 0) {
+      taskSummaryTableBody.innerHTML = `<tr><td colspan="4" class="empty-cell">Không tìm thấy Task nào khớp với từ khóa.</td></tr>`;
+      return;
+    }
+
+    taskSummaryTableBody.innerHTML = list
+      .map(
+        (item) => `
+      <tr>
+        <td><strong>${escapeHtml(item.task)}</strong></td>
+        <td class="num-col">${formatNumber(item.errorRecords)}</td>
+        <td class="num-col">${formatNumber(item.errorRows)}</td>
+        <td><button type="button" class="link-btn" data-filter-task="${escapeHtml(item.task)}">Lọc lỗi Task này</button></td>
+      </tr>
+    `
+      )
+      .join("");
+  }
+
+  function getFilteredRows(sheet) {
+    let rows = sheet.rows;
+    if (currentResult && currentResult.hasTaskMap && currentTaskFilter) {
+      rows = rows.filter((row) => String(row[0] ?? "") === currentTaskFilter);
+    }
+    const query = searchInput.value.trim().toLowerCase();
+    if (query) {
+      rows = rows.filter((row) =>
+        row.some((cell) => String(cell ?? "").toLowerCase().includes(query))
+      );
+    }
+    return rows;
   }
 
   function renderDetailTable() {
@@ -218,8 +357,8 @@
     }
 
     if (totalFiltered === 0) {
-      detailMeta.textContent = `0 / ${formatNumber(totalRaw)} dòng lỗi khớp với từ khóa.`;
-      detailEmpty.textContent = "Không có dòng lỗi nào khớp với bộ lọc hiện tại.";
+      detailMeta.textContent = `0 / ${formatNumber(totalRaw)} dòng lỗi khớp với bộ lọc.`;
+      detailEmpty.textContent = "Không có dòng lỗi nào khớp với Task / từ khóa đang chọn.";
       detailEmpty.classList.remove("hidden");
       detailTableWrap.classList.add("hidden");
       paginationBar.classList.add("hidden");
@@ -243,13 +382,14 @@
       .map((h) => `<th>${escapeHtml(h)}</th>`)
       .join("")}</tr>`;
 
+    const metaCols = sheet.metaCols || 2;
     detailTableBody.innerHTML = pageRows
       .map(
         (row) =>
           `<tr>${row
             .map(
               (cell, colIdx) =>
-                `<td class="${colIdx < 2 ? "nowrap-col" : "wrap-col"}">${escapeHtml(cell).replace(/\n/g, "<br>")}</td>`
+                `<td class="${colIdx < metaCols ? "nowrap-col" : "wrap-col"}">${escapeHtml(cell).replace(/\n/g, "<br>")}</td>`
             )
             .join("")}</tr>`
       )
@@ -291,7 +431,6 @@
           views: [{ showGridLines: true }],
         });
 
-        // Header row
         const headerRow = ws.addRow(sheet.headers);
         headerRow.eachCell((cell) => {
           cell.fill = {
@@ -309,17 +448,17 @@
           cell.border = borderStyle;
         });
 
-        // Track column max lengths
         const colMaxLens = sheet.headers.map((h) => String(h || "").length);
+        const metaCols = sheet.metaCols || 2;
 
         for (const rowData of sheet.rows) {
           const row = ws.addRow(rowData);
           row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
             cell.border = borderStyle;
             cell.alignment = {
-              horizontal: colNumber > 2 ? "left" : "center",
+              horizontal: colNumber > metaCols ? "left" : "center",
               vertical: "center",
-              wrapText: colNumber > 2,
+              wrapText: colNumber > metaCols,
             };
             const len = String(cell.value ?? "").length;
             if (len > (colMaxLens[colNumber - 1] || 0)) {
@@ -354,6 +493,13 @@
   }
 
   // Event listeners
+  uploadTxtBtn.addEventListener("click", () => txtFileInput.click());
+  txtFileInput.addEventListener("change", (e) => {
+    if (e.target.files && e.target.files[0]) {
+      handleTxtFile(e.target.files[0]);
+    }
+  });
+
   dropZone.addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", (e) => {
     if (e.target.files && e.target.files[0]) {
@@ -383,6 +529,7 @@
   });
 
   onlyErrorsToggle.addEventListener("change", renderSummaryTable);
+  taskSearchInput.addEventListener("input", renderTaskSummaryTable);
 
   summaryTableBody.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-open-sheet]");
@@ -395,8 +542,35 @@
     switchTab("details");
   });
 
+  taskSummaryTableBody.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-filter-task]");
+    if (!btn) return;
+    currentTaskFilter = btn.dataset.filterTask;
+    taskFilterSelect.value = currentTaskFilter;
+    // Tự chọn sheet đầu tiên có lỗi thuộc Task này
+    if (currentResult) {
+      const matchedIdx = currentResult.sheetsData.findIndex((s) =>
+        s.rows.some((r) => String(r[0] ?? "") === currentTaskFilter)
+      );
+      if (matchedIdx !== -1) {
+        currentSheetIndex = matchedIdx;
+        sheetSelect.value = String(currentSheetIndex);
+      }
+    }
+    searchInput.value = "";
+    currentPage = 1;
+    renderDetailTable();
+    switchTab("details");
+  });
+
   sheetSelect.addEventListener("change", () => {
     currentSheetIndex = Number(sheetSelect.value);
+    currentPage = 1;
+    renderDetailTable();
+  });
+
+  taskFilterSelect.addEventListener("change", () => {
+    currentTaskFilter = taskFilterSelect.value;
     currentPage = 1;
     renderDetailTable();
   });
@@ -415,4 +589,7 @@
     currentPage += 1;
     renderDetailTable();
   });
+
+  // Tự động nạp file scene_task_map.txt ngay khi mở web
+  loadDefaultTaskMap();
 })();
