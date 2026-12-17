@@ -329,6 +329,7 @@
       const rightLaneVal = pyStr(getObj(ansDict, "right_lane", "")).trim().toLowerCase();
 
       // 2. Điều kiện: Trường 'annots.reasoning' không được rỗng & phải là tiếng Hàn; 'reasoning_ko' (nếu có) cũng phải là tiếng Hàn
+      //    + Khi status=true, lti_identifiable=true, lti_progress=approaching: số làn ở 'LTI상 차로는 <N>차로' trong reasoning phải khớp với lti_current
       const langErrors = [];
       if (reasoningVal === "") {
         langErrors.push("[annots.reasoning] Empty or missing");
@@ -338,6 +339,39 @@
 
       if (reasoningKoText !== "" && !isKoreanText(reasoningKoText)) {
         langErrors.push(`[answer.reasoning_ko] ${reasoningKoText}`);
+      }
+
+      if (statusStr === "true" && ltiIdentStr === "true" && ltiProgressStr === "approaching") {
+        const ltiLaneRegex = /LTI\s*상?\s*(?:차로는\s*)?(?:차로\s*없음\s*\((\d+)\)|(\d+)\s*차로)/g;
+        if (reasoningVal !== "") {
+          const matchesR = [...reasoningVal.matchAll(ltiLaneRegex)];
+          const lastR = matchesR.length > 0 ? matchesR[matchesR.length - 1] : null;
+          const extractedR = lastR ? lastR[1] || lastR[2] || "" : "";
+          if (!extractedR) {
+            langErrors.push(
+              `[annots.reasoning] LTI lane not found (expected lti_current=${ltiCurrentVal}): ${reasoningVal}`
+            );
+          } else if (extractedR !== ltiCurrentVal) {
+            langErrors.push(
+              `[annots.reasoning] lti_current (${ltiCurrentVal}) != LTI lane in reasoning (${extractedR}): ${reasoningVal}`
+            );
+          }
+        }
+
+        if (reasoningKoText !== "") {
+          const matchesKo = [...reasoningKoText.matchAll(ltiLaneRegex)];
+          const lastKo = matchesKo.length > 0 ? matchesKo[matchesKo.length - 1] : null;
+          const extractedKo = lastKo ? lastKo[1] || lastKo[2] || "" : "";
+          if (!extractedKo) {
+            langErrors.push(
+              `[answer.reasoning_ko] LTI lane not found (expected lti_current=${ltiCurrentVal}): ${reasoningKoText}`
+            );
+          } else if (extractedKo !== ltiCurrentVal) {
+            langErrors.push(
+              `[answer.reasoning_ko] lti_current (${ltiCurrentVal}) != LTI lane in reasoning (${extractedKo}): ${reasoningKoText}`
+            );
+          }
+        }
       }
 
       if (langErrors.length > 0) {
