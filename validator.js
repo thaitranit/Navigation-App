@@ -329,7 +329,8 @@
       const rightLaneVal = pyStr(getObj(ansDict, "right_lane", "")).trim().toLowerCase();
 
       // 2. Điều kiện: Trường 'annots.reasoning' không được rỗng & phải là tiếng Hàn; 'reasoning_ko' (nếu có) cũng phải là tiếng Hàn
-      //    + Khi status=true, lti_identifiable=true, lti_progress=approaching: số làn ở 'LTI상 차로는 <N>차로' trong reasoning phải khớp với lti_current
+      //    + Khi status=true, lti_identifiable=true, sub_type in (right_only, left_only_left_right, lane_same):
+      //      số làn ở 'LTI상 차로는 <N>차로' trong reasoning phải khớp với lti_current
       const langErrors = [];
       if (reasoningVal === "") {
         langErrors.push("[annots.reasoning] Empty or missing");
@@ -341,7 +342,13 @@
         langErrors.push(`[answer.reasoning_ko] ${reasoningKoText}`);
       }
 
-      if (statusStr === "true" && ltiIdentStr === "true" && ltiProgressStr === "approaching") {
+      if (
+        statusStr === "true" &&
+        ltiIdentStr === "true" &&
+        (subTypeVal === "right_only" ||
+          subTypeVal === "left_only_left_right" ||
+          subTypeVal === "lane_same")
+      ) {
         const ltiLaneRegex = /LTI\s*상?\s*(?:차로는\s*)?(?:차로\s*없음\s*\((\d+)\)|(\d+)\s*차로)/g;
         if (reasoningVal !== "") {
           const matchesR = [...reasoningVal.matchAll(ltiLaneRegex)];
