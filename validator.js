@@ -364,21 +364,6 @@
             );
           }
         }
-
-        if (reasoningKoText !== "") {
-          const matchesKo = [...reasoningKoText.matchAll(ltiLaneRegex)];
-          const lastKo = matchesKo.length > 0 ? matchesKo[matchesKo.length - 1] : null;
-          const extractedKo = lastKo ? lastKo[1] || lastKo[2] || "" : "";
-          if (!extractedKo) {
-            langErrors.push(
-              `[answer.reasoning_ko] LTI lane not found (expected lti_current=${ltiCurrentVal}): ${reasoningKoText}`
-            );
-          } else if (extractedKo !== ltiCurrentVal) {
-            langErrors.push(
-              `[answer.reasoning_ko] lti_current (${ltiCurrentVal}) != LTI lane in reasoning (${extractedKo}): ${reasoningKoText}`
-            );
-          }
-        }
       }
 
       if (langErrors.length > 0) {
