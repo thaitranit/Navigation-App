@@ -1,6 +1,6 @@
 # VQA Task 1 JSON Validator (Cloudflare Pages Web App)
 
-Ứng dụng web tĩnh (HTML/CSS/JavaScript) chuyển đổi 100% logic kiểm tra từ `Task1_Validation_VQA_Json_ver14.py`:
+Ứng dụng web tĩnh (HTML/CSS/JavaScript) kiểm tra dữ liệu VQA Task 1 (ver15):
 - Kiểm tra toàn bộ **19 nhóm lỗi** (`검수결과_QC` + 18 quy tắc chuẩn).
 - Tự động nạp danh sách ánh xạ cố định **`scene_task_map.txt`** (`<tên_scene>\t<frame>\t<tên_task>`, 135.000 cặp `scene + frame` / 1.350 Task) để hiển thị cột **Task** trên cả 19 sheet (web + Excel) và thống kê lỗi theo từng Task.
 - Chạy **100% trực tiếp trên trình duyệt** (không upload dữ liệu lên server, tốc độ tức thì kể cả file JSON lớn).

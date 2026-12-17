@@ -1,4 +1,4 @@
-// VQA Task 1 JSON Validation Engine (100% parity with Task1_Validation_VQA_Json_ver14.py)
+// VQA Task 1 JSON Validation Engine (ver15)
 // Works both in browser (window.VQAValidator) and JS CLI runtimes (globalThis.VQAValidator).
 
 (function (root) {
