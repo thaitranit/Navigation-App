@@ -3,6 +3,7 @@
 
   const PAGE_SIZE = 200;
   const DEFAULT_TASK_MAP_URL = "scene_task_map.txt";
+  const CUSTOM_SHEET_NAME = "Entry & Approaching Logic";
 
   let sceneTaskMap = new Map();
   let lastParsedJson = null;
@@ -11,6 +12,9 @@
   let currentSheetIndex = 0;
   let currentTaskFilter = "";
   let currentPage = 1;
+  let customTaskFilter = "";
+  let customConditionFilter = "";
+  let customPage = 1;
 
   // DOM elements
   const taskMapStatus = document.getElementById("taskMapStatus");
@@ -35,6 +39,8 @@
   const tabSummary = document.getElementById("tabSummary");
   const tabTasks = document.getElementById("tabTasks");
   const tabDetails = document.getElementById("tabDetails");
+  const tabCustom = document.getElementById("tabCustom");
+  const customTabBtn = document.getElementById("customTabBtn");
 
   const onlyErrorsToggle = document.getElementById("onlyErrorsToggle");
   const summaryTableBody = document.getElementById("summaryTableBody");
@@ -56,6 +62,19 @@
   const prevPageBtn = document.getElementById("prevPageBtn");
   const nextPageBtn = document.getElementById("nextPageBtn");
   const pageInfo = document.getElementById("pageInfo");
+
+  const customConditionFilterEl = document.getElementById("customConditionFilter");
+  const customTaskFilterSelect = document.getElementById("customTaskFilterSelect");
+  const customSearchInput = document.getElementById("customSearchInput");
+  const customMeta = document.getElementById("customMeta");
+  const customEmpty = document.getElementById("customEmpty");
+  const customTableWrap = document.getElementById("customTableWrap");
+  const customTableHead = document.getElementById("customTableHead");
+  const customTableBody = document.getElementById("customTableBody");
+  const customPaginationBar = document.getElementById("customPaginationBar");
+  const customPrevPageBtn = document.getElementById("customPrevPageBtn");
+  const customNextPageBtn = document.getElementById("customNextPageBtn");
+  const customPageInfo = document.getElementById("customPageInfo");
 
   function showError(msg) {
     errorBanner.textContent = msg;
@@ -95,6 +114,7 @@
     tabSummary.classList.toggle("hidden", tabName !== "summary");
     tabTasks.classList.toggle("hidden", tabName !== "tasks");
     tabDetails.classList.toggle("hidden", tabName !== "details");
+    tabCustom.classList.toggle("hidden", tabName !== "custom");
   }
 
   function applySceneTaskText(rawText, sourceLabel) {
@@ -200,6 +220,25 @@
       taskFilterSelect.appendChild(opt);
     }
     taskFilterSelect.value = currentTaskFilter;
+
+    customTaskFilterSelect.innerHTML = "";
+    const allCustomOpt = document.createElement("option");
+    allCustomOpt.value = "";
+    allCustomOpt.textContent = "Tất cả Task";
+    customTaskFilterSelect.appendChild(allCustomOpt);
+    if (currentResult && currentResult.hasTaskMap) {
+      customTaskFilterSelect.classList.remove("hidden");
+      for (const item of currentResult.taskSummary) {
+        const opt = document.createElement("option");
+        opt.value = item.task;
+        opt.textContent = `${item.task} (${formatNumber(item.errorRows)} dòng lỗi)`;
+        customTaskFilterSelect.appendChild(opt);
+      }
+      customTaskFilterSelect.value = customTaskFilter;
+    } else {
+      customTaskFilterSelect.classList.add("hidden");
+      customTaskFilter = "";
+    }
   }
 
   function renderResults(resetView) {
@@ -232,10 +271,19 @@
     if (resetView) {
       currentSheetIndex = firstErrorIdx;
       currentTaskFilter = "";
+      customTaskFilter = "";
+      customConditionFilter = "";
       searchInput.value = "";
       taskSearchInput.value = "";
+      customSearchInput.value = "";
+      customConditionFilterEl.value = "";
       currentPage = 1;
+      customPage = 1;
     }
+
+    const customSheet = sheetsData.find((s) => s.name === CUSTOM_SHEET_NAME);
+    const customCount = customSheet ? customSheet.rows.length : 0;
+    customTabBtn.textContent = `Entry & Approaching (${formatNumber(customCount)})`;
 
     sheetSelect.value = String(currentSheetIndex);
     populateTaskFilterOptions();
@@ -243,6 +291,7 @@
     renderSummaryTable();
     renderTaskSummaryTable();
     renderDetailTable();
+    renderCustomTab();
     if (resetView) {
       switchTab("summary");
     }
@@ -402,6 +451,89 @@
       nextPageBtn.disabled = currentPage >= totalPages;
     } else {
       paginationBar.classList.add("hidden");
+    }
+  }
+
+  function renderCustomTab() {
+    if (!currentResult) return;
+    const sheet = currentResult.sheetsData.find((s) => s.name === CUSTOM_SHEET_NAME);
+    if (!sheet) return;
+
+    let rows = sheet.rows;
+    const condColIdx = currentResult.hasTaskMap ? 3 : 2;
+    if (currentResult.hasTaskMap && customTaskFilter) {
+      rows = rows.filter((row) => String(row[0] ?? "") === customTaskFilter);
+    }
+    if (customConditionFilter) {
+      rows = rows.filter((row) =>
+        String(row[condColIdx] ?? "").startsWith(customConditionFilter)
+      );
+    }
+    const query = customSearchInput.value.trim().toLowerCase();
+    if (query) {
+      rows = rows.filter((row) =>
+        row.some((cell) => String(cell ?? "").toLowerCase().includes(query))
+      );
+    }
+
+    const totalRaw = sheet.rows.length;
+    const totalFiltered = rows.length;
+
+    if (totalRaw === 0) {
+      customMeta.textContent = "";
+      customEmpty.textContent = "Không phát hiện lỗi nào ở 2 điều kiện Entry Completed & Approaching.";
+      customEmpty.classList.remove("hidden");
+      customTableWrap.classList.add("hidden");
+      customPaginationBar.classList.add("hidden");
+      return;
+    }
+
+    if (totalFiltered === 0) {
+      customMeta.textContent = `0 / ${formatNumber(totalRaw)} dòng lỗi khớp với bộ lọc.`;
+      customEmpty.textContent = "Không có dòng lỗi nào khớp với bộ lọc hiện tại.";
+      customEmpty.classList.remove("hidden");
+      customTableWrap.classList.add("hidden");
+      customPaginationBar.classList.add("hidden");
+      return;
+    }
+
+    customEmpty.classList.add("hidden");
+    customTableWrap.classList.remove("hidden");
+
+    const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
+    if (customPage > totalPages) customPage = totalPages;
+    if (customPage < 1) customPage = 1;
+
+    const start = (customPage - 1) * PAGE_SIZE;
+    const end = Math.min(start + PAGE_SIZE, totalFiltered);
+    const pageRows = rows.slice(start, end);
+
+    customMeta.textContent = `Đang hiển thị ${formatNumber(start + 1)}–${formatNumber(end)} trên tổng ${formatNumber(totalFiltered)} dòng (gốc: ${formatNumber(totalRaw)} lỗi).`;
+
+    customTableHead.innerHTML = `<tr>${sheet.headers
+      .map((h) => `<th>${escapeHtml(h)}</th>`)
+      .join("")}</tr>`;
+
+    const metaCols = sheet.metaCols || 2;
+    customTableBody.innerHTML = pageRows
+      .map(
+        (row) =>
+          `<tr>${row
+            .map(
+              (cell, colIdx) =>
+                `<td class="${colIdx < metaCols ? "nowrap-col" : "wrap-col"}">${escapeHtml(cell).replace(/\n/g, "<br>")}</td>`
+            )
+            .join("")}</tr>`
+      )
+      .join("");
+
+    if (totalPages > 1) {
+      customPaginationBar.classList.remove("hidden");
+      customPageInfo.textContent = `Trang ${customPage} / ${totalPages}`;
+      customPrevPageBtn.disabled = customPage <= 1;
+      customNextPageBtn.disabled = customPage >= totalPages;
+    } else {
+      customPaginationBar.classList.add("hidden");
     }
   }
 
@@ -588,6 +720,33 @@
   nextPageBtn.addEventListener("click", () => {
     currentPage += 1;
     renderDetailTable();
+  });
+
+  customConditionFilterEl.addEventListener("change", () => {
+    customConditionFilter = customConditionFilterEl.value;
+    customPage = 1;
+    renderCustomTab();
+  });
+
+  customTaskFilterSelect.addEventListener("change", () => {
+    customTaskFilter = customTaskFilterSelect.value;
+    customPage = 1;
+    renderCustomTab();
+  });
+
+  customSearchInput.addEventListener("input", () => {
+    customPage = 1;
+    renderCustomTab();
+  });
+
+  customPrevPageBtn.addEventListener("click", () => {
+    customPage -= 1;
+    renderCustomTab();
+  });
+
+  customNextPageBtn.addEventListener("click", () => {
+    customPage += 1;
+    renderCustomTab();
   });
 
   // Tự động nạp file scene_task_map.txt ngay khi mở web

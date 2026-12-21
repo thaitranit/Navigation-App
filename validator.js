@@ -258,6 +258,7 @@
     const ltiCurrentIndetErrorRecords = [];
     const completedLaneErrorRecords = [];
     const validConflictErrorRecords = [];
+    const entryApproachingCustomRecords = [];
 
     const hasTaskMap = Boolean(sceneTaskMap && typeof sceneTaskMap.get === "function" && sceneTaskMap.size > 0);
     const taskErrorStats = new Map(); // taskName -> { errorRecords: number, errorRows: number }
@@ -714,6 +715,58 @@
         recordHasError = true;
       }
 
+      // 19. Tab riêng: Entry & Approaching Logic
+      // - lti_progress = entry_completed: current_lane == lti_current, left_lane + right_lane + 1 == total_lane, total_lane == lti_total
+      // - lti_progress = approaching, status = true, lti_identifiable = true, sub_type in (right_only, left_only_left_right): current_lane != lti_total
+      if (ltiProgressStr === "entry_completed") {
+        const entryViolations = [];
+        if (currentLaneVal !== ltiCurrentVal) {
+          entryViolations.push(`current_lane (${currentLaneVal}) != lti_current (${ltiCurrentVal})`);
+        }
+        if (isNumericStr(leftLaneVal) && isNumericStr(rightLaneVal) && isNumericStr(totalLaneVal)) {
+          const sumLane = parseInt(leftLaneVal, 10) + parseInt(rightLaneVal, 10) + 1;
+          const totLane = parseInt(totalLaneVal, 10);
+          if (sumLane !== totLane) {
+            entryViolations.push(
+              `left_lane (${leftLaneVal}) + right_lane (${rightLaneVal}) + 1 = ${sumLane} != total_lane (${totalLaneVal})`
+            );
+          }
+        } else {
+          entryViolations.push(
+            `left_lane (${leftLaneVal}) + right_lane (${rightLaneVal}) + 1 != total_lane (${totalLaneVal}) [non-numeric]`
+          );
+        }
+        if (totalLaneVal !== ltiTotalVal) {
+          entryViolations.push(`total_lane (${totalLaneVal}) != lti_total (${ltiTotalVal})`);
+        }
+        if (entryViolations.length > 0) {
+          entryApproachingCustomRecords.push([
+            sceneName,
+            frameVal,
+            "entry_completed",
+            entryViolations.join(" | "),
+          ]);
+          recordHasError = true;
+        }
+      }
+
+      if (
+        ltiProgressStr === "approaching" &&
+        statusStr === "true" &&
+        ltiIdentStr === "true" &&
+        (subTypeVal === "right_only" || subTypeVal === "left_only_left_right")
+      ) {
+        if (currentLaneVal !== "" && currentLaneVal === ltiTotalVal) {
+          entryApproachingCustomRecords.push([
+            sceneName,
+            frameVal,
+            `approaching (${subTypeVal})`,
+            `current_lane (${currentLaneVal}) == lti_total (${ltiTotalVal})`,
+          ]);
+          recordHasError = true;
+        }
+      }
+
       // -------------------------------------------------------------
       // KIỂM TRA RIÊNG CHO CÁC LỖI TỪ FILE EXCEL QC (GOM VÀO 1 SHEET RIÊNG)
       // -------------------------------------------------------------
@@ -949,6 +1002,11 @@
         name: "Valid Conflict Error",
         headers: ["Scene", "Frame", "Conflict Details"],
         rows: validConflictErrorRecords,
+      },
+      {
+        name: "Entry & Approaching Logic",
+        headers: ["Scene", "Frame", "Condition", "Violation Details"],
+        rows: entryApproachingCustomRecords,
       },
     ];
 
