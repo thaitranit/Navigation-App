@@ -481,7 +481,7 @@
 
     if (totalRaw === 0) {
       customMeta.textContent = "";
-      customEmpty.textContent = "Không phát hiện lỗi nào ở 2 điều kiện Entry Completed & Approaching.";
+      customEmpty.textContent = "Không phát hiện lỗi nào ở 2 điều kiện Completed & Approaching.";
       customEmpty.classList.remove("hidden");
       customTableWrap.classList.add("hidden");
       customPaginationBar.classList.add("hidden");
