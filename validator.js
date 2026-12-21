@@ -716,9 +716,9 @@
       }
 
       // 19. Tab riêng: Entry & Approaching Logic
-      // - lti_progress = completed: current_lane == lti_current, left_lane + right_lane + 1 == total_lane, total_lane == lti_total
+      // - lti_progress = completed và lti_identifiable = true: current_lane == lti_current, left_lane + right_lane + 1 == total_lane, total_lane == lti_total
       // - lti_progress = approaching, status = true, lti_identifiable = true, sub_type in (right_only, left_only_left_right): total_lane != lti_total
-      if (ltiProgressStr === "completed") {
+      if (ltiProgressStr === "completed" && ltiIdentStr === "true") {
         const entryViolations = [];
         if (currentLaneVal !== ltiCurrentVal) {
           entryViolations.push(`current_lane (${currentLaneVal}) != lti_current (${ltiCurrentVal})`);
