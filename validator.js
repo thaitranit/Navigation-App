@@ -717,7 +717,7 @@
 
       // 19. Tab riêng: Entry & Approaching Logic
       // - lti_progress = entry_completed: current_lane == lti_current, left_lane + right_lane + 1 == total_lane, total_lane == lti_total
-      // - lti_progress = approaching, status = true, lti_identifiable = true, sub_type in (right_only, left_only_left_right): current_lane != lti_total
+      // - lti_progress = approaching, status = true, lti_identifiable = true, sub_type in (right_only, left_only_left_right): total_lane != lti_total
       if (ltiProgressStr === "entry_completed") {
         const entryViolations = [];
         if (currentLaneVal !== ltiCurrentVal) {
@@ -756,12 +756,12 @@
         ltiIdentStr === "true" &&
         (subTypeVal === "right_only" || subTypeVal === "left_only_left_right")
       ) {
-        if (currentLaneVal !== "" && currentLaneVal === ltiTotalVal) {
+        if (totalLaneVal !== "" && totalLaneVal === ltiTotalVal) {
           entryApproachingCustomRecords.push([
             sceneName,
             frameVal,
             `approaching (${subTypeVal})`,
-            `current_lane (${currentLaneVal}) == lti_total (${ltiTotalVal})`,
+            `total_lane (${totalLaneVal}) == lti_total (${ltiTotalVal})`,
           ]);
           recordHasError = true;
         }
