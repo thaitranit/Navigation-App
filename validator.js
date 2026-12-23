@@ -259,6 +259,7 @@
     const completedLaneErrorRecords = [];
     const validConflictErrorRecords = [];
     const entryApproachingCustomRecords = [];
+    const ltiApproachLaneNumZeroRecords = [];
 
     const hasTaskMap = Boolean(sceneTaskMap && typeof sceneTaskMap.get === "function" && sceneTaskMap.size > 0);
     const taskErrorStats = new Map(); // taskName -> { errorRecords: number, errorRows: number }
@@ -365,6 +366,12 @@
             );
           }
         }
+      }
+
+      if (laneCountMatchVal === "pocket_found" && reasoningVal !== "" && !reasoningVal.includes("가")) {
+        langErrors.push(
+          `[annots.reasoning] lane_count_match is 'pocket_found' but missing '가': ${reasoningVal}`
+        );
       }
 
       if (langErrors.length > 0) {
@@ -767,6 +774,17 @@
         }
       }
 
+      // 20. Điều kiện lti_approach_lane_number = 0 -> Báo lỗi ra sheet mới
+      const ltiApproachLaneNumberVal = pyStr(getObj(ansDict, "lti_approach_lane_number", "")).trim();
+      if (ltiApproachLaneNumberVal === "0") {
+        ltiApproachLaneNumZeroRecords.push([
+          sceneName,
+          frameVal,
+          "lti_approach_lane_number is '0'",
+        ]);
+        recordHasError = true;
+      }
+
       // -------------------------------------------------------------
       // KIỂM TRA RIÊNG CHO CÁC LỖI TỪ FILE EXCEL QC (GOM VÀO 1 SHEET RIÊNG)
       // -------------------------------------------------------------
@@ -1007,6 +1025,11 @@
         name: "Entry & Approaching Logic",
         headers: ["Scene", "Frame", "Condition", "Violation Details"],
         rows: entryApproachingCustomRecords,
+      },
+      {
+        name: "LTI Approach Lane Number 0",
+        headers: ["Scene", "Frame", "Error Details"],
+        rows: ltiApproachLaneNumZeroRecords,
       },
     ];
 
