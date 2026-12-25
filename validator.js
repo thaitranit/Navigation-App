@@ -284,24 +284,20 @@
       const sceneFullId = `${sceneName}_${pyStr(frameVal)}`;
       const taskName = resolveTaskName(sceneTaskMap, sceneName, frameVal);
 
-      const annots = getObj(record, "annots", {}) || {};
-      const rawReasoning = hasOwn(annots, "reasoning") ? annots.reasoning : null;
-      const reasoningVal = rawReasoning !== null && rawReasoning !== undefined ? pyStr(rawReasoning).trim() : "";
-
-      // Lấy giá trị valid.val ở cấp ngoài; nếu valid.val == false thì bỏ qua không báo lỗi
-      const validBlock = getObj(annots, "valid", {}) || {};
-      const validValExternal = pyStr(getObj(validBlock, "val", "")).trim().toLowerCase();
-      if (validValExternal === "false") {
-        validCount += 1;
-        continue;
-      }
-
       // 1. Kiểm tra trường rỗng
       const emptyKeys = checkEmptyFieldsCustom(record);
       if (emptyKeys.length > 0) {
         emptyFieldRecords.push([sceneName, frameVal, emptyKeys.join(", ")]);
         recordHasError = true;
       }
+
+      const annots = getObj(record, "annots", {}) || {};
+      const rawReasoning = hasOwn(annots, "reasoning") ? annots.reasoning : null;
+      const reasoningVal = rawReasoning !== null && rawReasoning !== undefined ? pyStr(rawReasoning).trim() : "";
+
+      // Lấy giá trị valid.val ở cấp ngoài
+      const validBlock = getObj(annots, "valid", {}) || {};
+      const validValExternal = pyStr(getObj(validBlock, "val", "")).trim().toLowerCase();
 
       const answerRaw = getObj(annots, "answer", {}) || {};
       let commentVal = pyStr(getObj(answerRaw, "comment", "")).trim();
@@ -726,55 +722,57 @@
         recordHasError = true;
       }
 
-      // 19. Tab riêng: Entry & Approaching Logic
+      // 19. Tab riêng: Entry & Approaching Logic (bỏ qua nếu valid.val == false)
       // - lti_progress = completed và lti_identifiable = true: current_lane == lti_current, left_lane + right_lane + 1 == total_lane, total_lane == lti_total
       // - lti_progress = approaching, status = true, lti_identifiable = true, sub_type in (right_only, left_only_left_right): total_lane != lti_total
-      if (ltiProgressStr === "completed" && ltiIdentStr === "true") {
-        const entryViolations = [];
-        if (currentLaneVal !== ltiCurrentVal) {
-          entryViolations.push(`current_lane (${currentLaneVal}) != lti_current (${ltiCurrentVal})`);
-        }
-        if (isNumericStr(leftLaneVal) && isNumericStr(rightLaneVal) && isNumericStr(totalLaneVal)) {
-          const sumLane = parseInt(leftLaneVal, 10) + parseInt(rightLaneVal, 10) + 1;
-          const totLane = parseInt(totalLaneVal, 10);
-          if (sumLane !== totLane) {
+      if (validValExternal !== "false") {
+        if (ltiProgressStr === "completed" && ltiIdentStr === "true") {
+          const entryViolations = [];
+          if (currentLaneVal !== ltiCurrentVal) {
+            entryViolations.push(`current_lane (${currentLaneVal}) != lti_current (${ltiCurrentVal})`);
+          }
+          if (isNumericStr(leftLaneVal) && isNumericStr(rightLaneVal) && isNumericStr(totalLaneVal)) {
+            const sumLane = parseInt(leftLaneVal, 10) + parseInt(rightLaneVal, 10) + 1;
+            const totLane = parseInt(totalLaneVal, 10);
+            if (sumLane !== totLane) {
+              entryViolations.push(
+                `left_lane (${leftLaneVal}) + right_lane (${rightLaneVal}) + 1 = ${sumLane} != total_lane (${totalLaneVal})`
+              );
+            }
+          } else {
             entryViolations.push(
-              `left_lane (${leftLaneVal}) + right_lane (${rightLaneVal}) + 1 = ${sumLane} != total_lane (${totalLaneVal})`
+              `left_lane (${leftLaneVal}) + right_lane (${rightLaneVal}) + 1 != total_lane (${totalLaneVal}) [non-numeric]`
             );
           }
-        } else {
-          entryViolations.push(
-            `left_lane (${leftLaneVal}) + right_lane (${rightLaneVal}) + 1 != total_lane (${totalLaneVal}) [non-numeric]`
-          );
+          if (totalLaneVal !== ltiTotalVal) {
+            entryViolations.push(`total_lane (${totalLaneVal}) != lti_total (${ltiTotalVal})`);
+          }
+          if (entryViolations.length > 0) {
+            entryApproachingCustomRecords.push([
+              sceneName,
+              frameVal,
+              "completed",
+              entryViolations.join(" | "),
+            ]);
+            recordHasError = true;
+          }
         }
-        if (totalLaneVal !== ltiTotalVal) {
-          entryViolations.push(`total_lane (${totalLaneVal}) != lti_total (${ltiTotalVal})`);
-        }
-        if (entryViolations.length > 0) {
-          entryApproachingCustomRecords.push([
-            sceneName,
-            frameVal,
-            "completed",
-            entryViolations.join(" | "),
-          ]);
-          recordHasError = true;
-        }
-      }
 
-      if (
-        ltiProgressStr === "approaching" &&
-        statusStr === "true" &&
-        ltiIdentStr === "true" &&
-        (subTypeVal === "right_only" || subTypeVal === "left_only_left_right")
-      ) {
-        if (totalLaneVal !== "" && totalLaneVal === ltiTotalVal) {
-          entryApproachingCustomRecords.push([
-            sceneName,
-            frameVal,
-            `approaching (${subTypeVal})`,
-            `total_lane (${totalLaneVal}) == lti_total (${ltiTotalVal})`,
-          ]);
-          recordHasError = true;
+        if (
+          ltiProgressStr === "approaching" &&
+          statusStr === "true" &&
+          ltiIdentStr === "true" &&
+          (subTypeVal === "right_only" || subTypeVal === "left_only_left_right")
+        ) {
+          if (totalLaneVal !== "" && totalLaneVal === ltiTotalVal) {
+            entryApproachingCustomRecords.push([
+              sceneName,
+              frameVal,
+              `approaching (${subTypeVal})`,
+              `total_lane (${totalLaneVal}) == lti_total (${ltiTotalVal})`,
+            ]);
+            recordHasError = true;
+          }
         }
       }
 
