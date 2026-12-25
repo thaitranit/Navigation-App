@@ -716,11 +716,11 @@
         recordHasError = true;
       }
 
-      // 19. Tab riêng: Entry & Approaching Logic (bỏ qua nếu valid.val == false hoặc disappeared_lane == true)
+      // 19. Tab riêng: Entry & Approaching Logic (bỏ qua nếu valid.val == false hoặc disappeared_lane == true hoặc lti_approach_direction == both)
       // - lti_progress = completed và lti_identifiable = true: current_lane == lti_current, left_lane + right_lane + 1 == total_lane, total_lane == lti_total
       // - lti_progress = approaching, status = true, lti_identifiable = true, sub_type in (right_only, left_only_left_right): total_lane != lti_total
       const disappearedLaneStr = pyStr(getObj(ansDict, "disappeared_lane", "")).trim().toLowerCase();
-      if (validValExternal !== "false" && disappearedLaneStr !== "true") {
+      if (validValExternal !== "false" && disappearedLaneStr !== "true" && ltiApproachDirectionVal !== "both") {
         if (ltiProgressStr === "completed" && ltiIdentStr === "true") {
           const entryViolations = [];
           if (currentLaneVal !== ltiCurrentVal) {
