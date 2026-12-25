@@ -776,9 +776,9 @@
         }
       }
 
-      // 20. Điều kiện lti_approach_lane_number = 0 -> Báo lỗi ra sheet mới
+      // 20. Điều kiện lti_approach_lane_number = 0 -> Báo lỗi ra sheet mới (bỏ qua nếu valid.val == false)
       const ltiApproachLaneNumberVal = pyStr(getObj(ansDict, "lti_approach_lane_number", "")).trim();
-      if (ltiApproachLaneNumberVal === "0") {
+      if (validValExternal !== "false" && ltiApproachLaneNumberVal === "0") {
         ltiApproachLaneNumZeroRecords.push([
           sceneName,
           frameVal,
