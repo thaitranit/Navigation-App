@@ -368,12 +368,6 @@
         }
       }
 
-      if (laneCountMatchVal === "pocket_found" && reasoningVal !== "" && !reasoningVal.includes("가")) {
-        langErrors.push(
-          `[annots.reasoning] lane_count_match is 'pocket_found' but missing '가': ${reasoningVal}`
-        );
-      }
-
       if (langErrors.length > 0) {
         reasoningLangErrorRecords.push([sceneName, frameVal, langErrors.join(" | ")]);
         recordHasError = true;
@@ -460,22 +454,22 @@
           const targetKeys =
             ltiApproachDirectionVal === "both"
               ? [
-                  "sub_type",
-                  "lti_approach_direction",
-                  "lti_approach_lane_type_left",
-                  "lti_approach_lane_type_right",
-                  "lti_approach_change_left",
-                  "lti_approach_change_right",
-                  "lti_approach_lane_number_left",
-                  "lti_approach_lane_number_right",
-                ]
+                "sub_type",
+                "lti_approach_direction",
+                "lti_approach_lane_type_left",
+                "lti_approach_lane_type_right",
+                "lti_approach_change_left",
+                "lti_approach_change_right",
+                "lti_approach_lane_number_left",
+                "lti_approach_lane_number_right",
+              ]
               : [
-                  "sub_type",
-                  "lti_approach_lane_type",
-                  "lti_approach_direction",
-                  "lti_approach_lane_number",
-                  "lti_approach_change",
-                ];
+                "sub_type",
+                "lti_approach_lane_type",
+                "lti_approach_direction",
+                "lti_approach_lane_number",
+                "lti_approach_change",
+              ];
 
           const emptyApproachFields = [];
           for (const tKey of targetKeys) {
@@ -552,20 +546,20 @@
           const requiredSubtypeFields =
             ltiApproachDirectionVal === "both"
               ? [
-                  "lti_approach_direction",
-                  "lti_approach_lane_type_left",
-                  "lti_approach_lane_type_right",
-                  "lti_approach_change_left",
-                  "lti_approach_change_right",
-                  "lti_approach_lane_number_left",
-                  "lti_approach_lane_number_right",
-                ]
+                "lti_approach_direction",
+                "lti_approach_lane_type_left",
+                "lti_approach_lane_type_right",
+                "lti_approach_change_left",
+                "lti_approach_change_right",
+                "lti_approach_lane_number_left",
+                "lti_approach_lane_number_right",
+              ]
               : [
-                  "lti_approach_lane_type",
-                  "lti_approach_direction",
-                  "lti_approach_change",
-                  "lti_approach_lane_number",
-                ];
+                "lti_approach_lane_type",
+                "lti_approach_direction",
+                "lti_approach_change",
+                "lti_approach_lane_number",
+              ];
 
           const missingSubtypeFields = requiredSubtypeFields.filter(
             (f) => pyStr(getObj(ansDict, f, "")).trim() === ""
