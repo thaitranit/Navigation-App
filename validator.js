@@ -716,58 +716,64 @@
         recordHasError = true;
       }
 
-      // 19. Tab riêng: Entry & Approaching Logic (bỏ qua nếu valid.val == false hoặc disappeared_lane == true hoặc lti_approach_direction == both)
-      // - lti_progress = completed và lti_identifiable = true: current_lane == lti_current, left_lane + right_lane + 1 == total_lane, total_lane == lti_total
-      // - lti_progress = approaching, status = true, lti_identifiable = true, sub_type in (right_only, left_only_left_right): total_lane != lti_total
+      // 19. Tab riêng: Entry & Approaching Logic
+      // - Điều kiện 1 (lti_progress = completed và lti_identifiable = true; bỏ qua nếu valid.val == false hoặc disappeared_lane == true):
+      //   current_lane == lti_current, left_lane + right_lane + 1 == total_lane, total_lane == lti_total
+      // - Điều kiện 2 (lti_progress = approaching, status = true, lti_identifiable = true, sub_type in (right_only, left_only_left_right); bỏ qua nếu lti_approach_direction == both):
+      //   total_lane != lti_total
       const disappearedLaneStr = pyStr(getObj(ansDict, "disappeared_lane", "")).trim().toLowerCase();
-      if (validValExternal !== "false" && disappearedLaneStr !== "true" && ltiApproachDirectionVal !== "both") {
-        if (ltiProgressStr === "completed" && ltiIdentStr === "true") {
-          const entryViolations = [];
-          if (currentLaneVal !== ltiCurrentVal) {
-            entryViolations.push(`current_lane (${currentLaneVal}) != lti_current (${ltiCurrentVal})`);
-          }
-          if (isNumericStr(leftLaneVal) && isNumericStr(rightLaneVal) && isNumericStr(totalLaneVal)) {
-            const sumLane = parseInt(leftLaneVal, 10) + parseInt(rightLaneVal, 10) + 1;
-            const totLane = parseInt(totalLaneVal, 10);
-            if (sumLane !== totLane) {
-              entryViolations.push(
-                `left_lane (${leftLaneVal}) + right_lane (${rightLaneVal}) + 1 = ${sumLane} != total_lane (${totalLaneVal})`
-              );
-            }
-          } else {
+      if (
+        validValExternal !== "false" &&
+        disappearedLaneStr !== "true" &&
+        ltiProgressStr === "completed" &&
+        ltiIdentStr === "true"
+      ) {
+        const entryViolations = [];
+        if (currentLaneVal !== ltiCurrentVal) {
+          entryViolations.push(`current_lane (${currentLaneVal}) != lti_current (${ltiCurrentVal})`);
+        }
+        if (isNumericStr(leftLaneVal) && isNumericStr(rightLaneVal) && isNumericStr(totalLaneVal)) {
+          const sumLane = parseInt(leftLaneVal, 10) + parseInt(rightLaneVal, 10) + 1;
+          const totLane = parseInt(totalLaneVal, 10);
+          if (sumLane !== totLane) {
             entryViolations.push(
-              `left_lane (${leftLaneVal}) + right_lane (${rightLaneVal}) + 1 != total_lane (${totalLaneVal}) [non-numeric]`
+              `left_lane (${leftLaneVal}) + right_lane (${rightLaneVal}) + 1 = ${sumLane} != total_lane (${totalLaneVal})`
             );
           }
-          if (totalLaneVal !== ltiTotalVal) {
-            entryViolations.push(`total_lane (${totalLaneVal}) != lti_total (${ltiTotalVal})`);
-          }
-          if (entryViolations.length > 0) {
-            entryApproachingCustomRecords.push([
-              sceneName,
-              frameVal,
-              "completed",
-              entryViolations.join(" | "),
-            ]);
-            recordHasError = true;
-          }
+        } else {
+          entryViolations.push(
+            `left_lane (${leftLaneVal}) + right_lane (${rightLaneVal}) + 1 != total_lane (${totalLaneVal}) [non-numeric]`
+          );
         }
+        if (totalLaneVal !== ltiTotalVal) {
+          entryViolations.push(`total_lane (${totalLaneVal}) != lti_total (${ltiTotalVal})`);
+        }
+        if (entryViolations.length > 0) {
+          entryApproachingCustomRecords.push([
+            sceneName,
+            frameVal,
+            "completed",
+            entryViolations.join(" | "),
+          ]);
+          recordHasError = true;
+        }
+      }
 
-        if (
-          ltiProgressStr === "approaching" &&
-          statusStr === "true" &&
-          ltiIdentStr === "true" &&
-          (subTypeVal === "right_only" || subTypeVal === "left_only_left_right")
-        ) {
-          if (totalLaneVal !== "" && totalLaneVal === ltiTotalVal) {
-            entryApproachingCustomRecords.push([
-              sceneName,
-              frameVal,
-              `approaching (${subTypeVal})`,
-              `total_lane (${totalLaneVal}) == lti_total (${ltiTotalVal})`,
-            ]);
-            recordHasError = true;
-          }
+      if (
+        ltiApproachDirectionVal !== "both" &&
+        ltiProgressStr === "approaching" &&
+        statusStr === "true" &&
+        ltiIdentStr === "true" &&
+        (subTypeVal === "right_only" || subTypeVal === "left_only_left_right")
+      ) {
+        if (totalLaneVal !== "" && totalLaneVal === ltiTotalVal) {
+          entryApproachingCustomRecords.push([
+            sceneName,
+            frameVal,
+            `approaching (${subTypeVal})`,
+            `total_lane (${totalLaneVal}) == lti_total (${ltiTotalVal})`,
+          ]);
+          recordHasError = true;
         }
       }
 
