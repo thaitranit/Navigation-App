@@ -284,20 +284,24 @@
       const sceneFullId = `${sceneName}_${pyStr(frameVal)}`;
       const taskName = resolveTaskName(sceneTaskMap, sceneName, frameVal);
 
+      const annots = getObj(record, "annots", {}) || {};
+      const rawReasoning = hasOwn(annots, "reasoning") ? annots.reasoning : null;
+      const reasoningVal = rawReasoning !== null && rawReasoning !== undefined ? pyStr(rawReasoning).trim() : "";
+
+      // Lấy giá trị valid.val ở cấp ngoài; nếu valid.val == false thì bỏ qua không báo lỗi
+      const validBlock = getObj(annots, "valid", {}) || {};
+      const validValExternal = pyStr(getObj(validBlock, "val", "")).trim().toLowerCase();
+      if (validValExternal === "false") {
+        validCount += 1;
+        continue;
+      }
+
       // 1. Kiểm tra trường rỗng
       const emptyKeys = checkEmptyFieldsCustom(record);
       if (emptyKeys.length > 0) {
         emptyFieldRecords.push([sceneName, frameVal, emptyKeys.join(", ")]);
         recordHasError = true;
       }
-
-      const annots = getObj(record, "annots", {}) || {};
-      const rawReasoning = hasOwn(annots, "reasoning") ? annots.reasoning : null;
-      const reasoningVal = rawReasoning !== null && rawReasoning !== undefined ? pyStr(rawReasoning).trim() : "";
-
-      // Lấy giá trị valid.val ở cấp ngoài
-      const validBlock = getObj(annots, "valid", {}) || {};
-      const validValExternal = pyStr(getObj(validBlock, "val", "")).trim().toLowerCase();
 
       const answerRaw = getObj(annots, "answer", {}) || {};
       let commentVal = pyStr(getObj(answerRaw, "comment", "")).trim();
